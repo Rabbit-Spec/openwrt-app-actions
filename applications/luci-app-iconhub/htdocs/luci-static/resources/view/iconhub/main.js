@@ -524,8 +524,7 @@ return view.extend({
 			if (self.rootEl.isConnected) {
 				everConnected = true;
 			} else if (everConnected) {
-				if (observer) observer.disconnect();
-				if (postTimer) { clearTimeout(postTimer); postTimer = null; }
+				cleanup();
 				return;
 			}
 			self.applyThemeContrast();
@@ -547,10 +546,37 @@ return view.extend({
 			}, 260);
 		};
 
+		var onMaofanTheme = function (ev) {
+			if (ev && ev.detail && typeof ev.detail.isDark === 'boolean' && self.rootEl) {
+				self.rootEl.classList.toggle('ih_light', !ev.detail.isDark);
+			}
+			scheduleCheck();
+		};
+
+		var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+		var cleanup = function () {
+			if (observer) observer.disconnect();
+			if (postTimer) { clearTimeout(postTimer); postTimer = null; }
+			if (window.removeEventListener) {
+				window.removeEventListener('maofan-theme-change', onMaofanTheme);
+			}
+			if (mq) {
+				if (mq.removeEventListener) {
+					mq.removeEventListener('change', scheduleCheck);
+				} else if (mq.removeListener) {
+					mq.removeListener(scheduleCheck);
+				}
+			}
+		};
+
 		scheduleCheck();
 
-		if (window.matchMedia) {
-			var mq = window.matchMedia('(prefers-color-scheme: dark)');
+		if (window.addEventListener) {
+			window.addEventListener('maofan-theme-change', onMaofanTheme);
+		}
+
+		if (mq) {
 			if (mq.addEventListener) {
 				mq.addEventListener('change', scheduleCheck);
 			} else if (mq.addListener) {
@@ -561,14 +587,13 @@ return view.extend({
 		if (typeof MutationObserver === 'function') {
 			observer = new MutationObserver(function () {
 				if (!self.rootEl) {
-					observer.disconnect();
+					cleanup();
 					return;
 				}
 				if (self.rootEl.isConnected) {
 					everConnected = true;
 				} else if (everConnected) {
-					observer.disconnect();
-					if (postTimer) { clearTimeout(postTimer); postTimer = null; }
+					cleanup();
 					return;
 				}
 				scheduleCheck();
@@ -1693,7 +1718,7 @@ return view.extend({
 		var statusHook = this.el('ih_status_hook').checked ? '1' : '0';
 
 		this.cfg = {
-			version: this.cfg.version || '0.0.2',
+			version: this.cfg.version || '0.0.3',
 			repo: repo, branch: branch, mirror: mirror,
 			custom_mirror: customMirror, icon_size: iconSize,
 			quickstart_hook: qsHook, luci_status_hook: statusHook,
@@ -1903,7 +1928,7 @@ return view.extend({
 		var clientsRes = data[1] || {};
 
 		this.cfg = {
-			version: cfgRes.version || '0.0.2',
+			version: cfgRes.version || '0.0.3',
 			repo: cfgRes.repo || 'Rabbit-Spec/ASUS_Router_Icon',
 			branch: cfgRes.branch || 'main',
 			mirror: cfgRes.mirror || 'auto',
@@ -1925,7 +1950,7 @@ return view.extend({
 			"    <div>",
 			"      <div class='ih_title_row'>",
 			"        <span class='ih_title'>IconHub 图标补完计划</span>",
-			"        <span id='ih_ver_badge' class='ih_badge'>v0.0.2</span>",
+			"        <span id='ih_ver_badge' class='ih_badge'>v0.0.3</span>",
 			"        <span id='ih_mode_badge' class='ih_badge'>检测中</span>",
 			"      </div>",
 			"      <div class='ih_desc'>自定义设备图标、设备备注与 DHCP 静态绑定；自动同步至 iStoreOS 终端管理与 LuCI 状态概览。</div>",

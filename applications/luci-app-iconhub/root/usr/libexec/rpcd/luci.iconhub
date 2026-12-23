@@ -2,7 +2,7 @@
 
 . /usr/share/libubox/jshn.sh
 
-ICONHUB_VERSION="0.0.2"
+ICONHUB_VERSION="0.0.3"
 ICONHUB_DIR="/etc/iconhub"
 ICONS_DIR="/etc/iconhub/icons"
 META_FILE="/etc/iconhub/meta.json"
@@ -998,6 +998,7 @@ sync_maofan_alias() {
 	json_add_string name "$new_name"
 	json_add_string icon "$old_icon"
 	json_add_string access "$old_access"
+	json_add_boolean from_iconhub 1
 	payload=$(json_dump)
 	json_cleanup
 
@@ -1060,6 +1061,31 @@ save_client_meta() {
 		apply_uci_dhcp_host "$mac" "$dhcp_mode" "$dhcp_ip" "$rfc_name"
 	fi
 
+	printf '{"ok":true}\n'
+}
+
+sync_alias() {
+	local input mac name blen
+	input=$(cat 2>/dev/null || true)
+	mac=$(norm_mac "$(printf '%s' "$input" | jsonfilter -e '@.mac' 2>/dev/null || true)")
+	name=$(printf '%s' "$input" | jsonfilter -e '@.name' 2>/dev/null | tr -d '\000-\037\177' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)
+
+	if ! is_valid_mac "$mac"; then
+		printf '{"ok":false,"error":"INVALID_MAC"}\n'
+		return
+	fi
+	if printf '%s' "$name" | grep -Eq '[<>"'\''\\;|]'; then
+		printf '{"ok":false,"error":"INVALID_NAME_CHAR"}\n'
+		return
+	fi
+	blen=$(printf '%s' "$name" | wc -c | tr -d ' ')
+	if [ "$blen" -gt 64 ]; then
+		printf '{"ok":false,"error":"NAME_TOO_LONG"}\n'
+		return
+	fi
+
+	update_meta_json "$mac" "$name"
+	rebuild_manifest
 	printf '{"ok":true}\n'
 }
 
@@ -1191,7 +1217,7 @@ proxy_index() {
 
 case "$1" in
 	list)
-		printf '{"list_clients":{},"get_config":{},"save_config":{"repo":"str","branch":"str","mirror":"str","custom_mirror":"str","icon_size":"str","quickstart_hook":"str","luci_status_hook":"str"},"save_icon":{"mac":"str","data_uri":"str"},"delete_icon":{"mac":"str"},"save_client_meta":{"mac":"str","name_set":"str","name":"str","dhcp_mode":"str","dhcp_ip":"str"},"proxy_fetch":{"url":"str"},"proxy_index":{"url":"str"}}\n'
+		printf '{"list_clients":{},"get_config":{},"save_config":{"repo":"str","branch":"str","mirror":"str","custom_mirror":"str","icon_size":"str","quickstart_hook":"str","luci_status_hook":"str"},"save_icon":{"mac":"str","data_uri":"str"},"delete_icon":{"mac":"str"},"save_client_meta":{"mac":"str","name_set":"str","name":"str","dhcp_mode":"str","dhcp_ip":"str"},"sync_alias":{"mac":"str","name":"str"},"proxy_fetch":{"url":"str"},"proxy_index":{"url":"str"}}\n'
 		;;
 	call)
 		case "$2" in
@@ -1201,6 +1227,7 @@ case "$1" in
 			save_icon) save_icon ;;
 			delete_icon) delete_icon ;;
 			save_client_meta) save_client_meta ;;
+			sync_alias) sync_alias ;;
 			proxy_fetch) proxy_fetch ;;
 			proxy_index) proxy_index ;;
 			*) printf '{"error":"unknown_method"}\n' ;;
